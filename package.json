@@ -2,7 +2,7 @@
   "name": "c251-keil-assistant",
   "displayName": "Keil Assistant C251",
   "description": "VS Code 上的 Keil C251 辅助工具，与 C/C++ 插件配合使用：项目视图、编译/下载、语法高亮与代码片段。",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "local",
   "license": "MIT",
   "icon": "icon.png",
@@ -37,7 +37,7 @@
       { "command": "c251.build", "title": "Keil C251: Build", "icon": "$(tools)" },
       { "command": "c251.rebuild", "title": "Keil C251: Rebuild", "icon": "$(refresh)" },
       { "command": "c251.download", "title": "Keil C251: Download to Device", "icon": "$(cloud-download)" },
-      { "command": "c251.selectTarget", "title": "Keil C251: Select Target" },
+      { "command": "c251.selectTarget", "title": "Keil C251: Select Target", "icon": "$(list-selection)" },
       { "command": "c251.refresh", "title": "Keil C251: Refresh Project" }
     ],
     "keybindings": [
@@ -54,6 +54,7 @@
         { "command": "c251.refresh", "when": "view == c251Project", "group": "navigation" }
       ],
       "view/item/context": [
+        { "command": "c251.selectTarget", "when": "view == c251Project && viewItem == c251ProjectRoot", "group": "inline@1" },
         { "command": "c251.build", "when": "view == c251Project && viewItem == c251Target", "group": "inline@1" },
         { "command": "c251.download", "when": "view == c251Project && viewItem == c251Target", "group": "inline@2" },
         { "command": "c251.rebuild", "when": "view == c251Project && viewItem == c251Target", "group": "inline@3" }
@@ -84,6 +85,6 @@
     "grammars": [{ "language": "a251", "scopeName": "source.asm.a251", "path": "./syntaxes/a251.tmLanguage.json" }],
     "snippets": [{ "language": "a251", "path": "./syntaxes/a251.snippets.json" }]
   },
-  "scripts": { "package": "npx @vscode/vsce package" },
+  "scripts": { "test": "node --test", "package": "vsce package" },
   "devDependencies": { "@vscode/vsce": "^2.24.0" }
 }

@@ -9,6 +9,16 @@ VS Code 上的 Keil C251 辅助工具，与 C/C++ 插件配合使用。
 - 仅支持 Keil uVision 5 及以上版本
 - 仅支持 Windows 平台
 
+### 安装 0.2.1
+
+下载 [c251-keil-assistant-0.2.1.vsix](https://github.com/Hzidbdb/KEIL-C251-FOR-VSCODE/raw/main/c251-keil-assistant-0.2.1.vsix)，在 VS Code 的扩展视图打开右上角「…」→「从 VSIX 安装」，选择刚下载的文件。也可以在下载目录执行：
+
+```powershell
+code --install-extension .\c251-keil-assistant-0.2.1.vsix
+```
+
+这一版在刷新时按名称保留已选 Target，修复了头文件循环展开的问题，也会保护读不懂的 C/C++ 配置。旧版安装包仍可在 [v0.2.0](https://github.com/Hzidbdb/KEIL-C251-FOR-VSCODE/releases/tag/v0.2.0) 获取。
+
 ## 功能特性 🎉
 
 - 加载 Keil C251 项目，并以 Keil 项目资源管理器的展示方式显示项目视图（Project → Target → Group → 源文件）
@@ -55,6 +65,8 @@ VS Code 上的 Keil C251 辅助工具，与 C/C++ 插件配合使用。
 
 **切换 C/C++ 配置**：每个 Target 会生成一份独立的 C/C++ 配置（名称为 `C251: <Target>`，包含该 Target 的头文件路径与宏定义），可在 C/C++ 插件的状态栏中切换
 
+> 配置文件位于 Keil 工程旁的 `.vscode/c_cpp_properties.json`。插件只合并同名 Target 的生成字段。如果已有文件含注释、尾随逗号、未写完的 JSON 或缺少 `configurations` 数组，插件会保留原文件并提示，项目树仍可使用。
+
 ### 其他设置
 
 工作区设置：项目排除列表（`KeilAssistant.Project.ExcludeList`）
@@ -71,3 +83,15 @@ VS Code 上的 Keil C251 辅助工具，与 C/C++ 插件配合使用。
 ```
 
 此外，插件在自动发现项目时会跳过 `Example` / `examples` / `template` / `templates` 目录，以及 `.git`、`node_modules`、`out_file` 目录；确实需要加载这些项目时，用 **Keil C251: Open Project** 手动打开即可。
+
+### 本地开发
+
+使用 Node.js 22 或 24，在仓库根目录运行：
+
+```powershell
+npm ci
+npm test
+npm run package
+```
+
+测试用临时工程模拟 VS Code 的项目树和命令，不调用 UV4，也不连接开发板。

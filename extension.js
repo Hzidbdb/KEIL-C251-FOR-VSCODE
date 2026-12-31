@@ -19,7 +19,10 @@ function findIncludes(file, includePaths, visited = new Set()) {
   for (const match of source.matchAll(/^\s*#\s*include\s*[<"]([^>"]+)[>"]/gm)) {
     const name = match[1].trim();
     const found = roots.map(root => path.resolve(root, name)).find(candidate => fs.existsSync(candidate));
-    if (found && !visited.has(path.normalize(found).toLowerCase())) result.push(found);
+    if (found && !visited.has(path.normalize(found).toLowerCase())) {
+      visited.add(path.normalize(found).toLowerCase());
+      result.push(found);
+    }
   }
   return result;
 }
@@ -65,11 +68,14 @@ class ProjectProvider {
   }
   get project() { return this.projects[0]; }
   setProjects(projects) {
-    const previousTargets = new Map(this.projects.map(project => [path.normalize(project.file), project.activeTargetIndex]));
+    const previousTargets = new Map(this.projects.map(project => [
+      path.normalize(project.file), project.targets[project.activeTargetIndex]?.name
+    ]));
     this.projects = projects || [];
     this.projects.forEach(project => {
-      const previousIndex = previousTargets.get(path.normalize(project.file));
-      project.activeTargetIndex = Number.isInteger(previousIndex) && previousIndex < project.targets.length ? previousIndex : 0;
+      const previousName = previousTargets.get(path.normalize(project.file));
+      const index = project.targets.findIndex(target => target.name === previousName);
+      project.activeTargetIndex = index < 0 ? 0 : index;
     });
     if (!this.activeProjectFile || !this.projects.some(project => project.file === this.activeProjectFile)) {
       this.activeProjectFile = this.projects[0] && this.projects[0].file;
@@ -124,15 +130,16 @@ class ProjectProvider {
         return new ProjectItem(file.name, refs.length ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None, 'file', { path: filePath, project, includePaths, depth: 0 });
       });
     }
-    if (e.kind === 'file') {
-      if (e.data.depth >= 12) return [];
-      const refs = findIncludes(e.data.path, e.data.includePaths);
-      return refs.map(file => new ProjectItem(path.basename(file), vscode.TreeItemCollapsibleState.Collapsed, 'include', { path: file, project: e.data.project, includePaths: e.data.includePaths, depth: e.data.depth + 1 }));
-    }
-    if (e.kind === 'include') {
-      if (e.data.depth >= 12) return [];
-      const refs = findIncludes(e.data.path, e.data.includePaths);
-      return refs.map(file => new ProjectItem(path.basename(file), vscode.TreeItemCollapsibleState.Collapsed, 'include', { path: file, project: e.data.project, includePaths: e.data.includePaths, depth: e.data.depth + 1 }));
+    if (e.kind === 'file' || e.kind === 'include') {
+      const { path: source, project, includePaths, depth, ancestors = [] } = e.data;
+      if (depth >= 12) return [];
+      // Only ancestors belong to the cycle check. Sibling headers may share dependencies.
+      const refs = findIncludes(source, includePaths, new Set(ancestors));
+      const next = ancestors.concat(path.normalize(source).toLowerCase());
+      const state = depth + 1 < 12 ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None;
+      return refs.map(file => new ProjectItem(path.basename(file), state, 'include', {
+        path: file, project, includePaths, depth: depth + 1, ancestors: next
+      }));
     }
     return [];
   }
@@ -169,11 +176,13 @@ function updateCppProperties(project) {
   const file = path.join(vscodeDir, 'c_cpp_properties.json');
   try {
     fs.mkdirSync(vscodeDir, { recursive: true });
-    let config = { configurations: [], version: 4 };
-    if (fs.existsSync(file)) {
-      try { config = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { /* recreate malformed generated config */ }
+    const original = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined;
+    // Never recreate a user's JSONC or incomplete file while it is being edited.
+    const config = original === undefined ? { configurations: [], version: 4 } : JSON.parse(original.replace(/^\uFEFF/, ''));
+    if (!Array.isArray(config?.configurations)) {
+      throw new Error('Expected a configurations array. The existing file was left unchanged.');
     }
-    if (!Array.isArray(config.configurations)) config.configurations = [];
+    const before = JSON.stringify(config);
     const builtins = ['__C251__', '__VSCODE_C251__', 'reentrant=', 'compact=', 'small=', 'large=', 'data=', 'idata=', 'pdata=', 'bdata=', 'xdata=', 'code=', 'bit=char', 'sbit=char', 'sfr=char', 'sfr16=int', 'sfr32=int', 'interrupt=', 'using=', '_at_=', '_priority_=', '_task_='];
     for (const target of project.targets) {
       const includePath = [...target.includePaths.map(item => path.resolve(path.dirname(project.file), item)), path.dirname(project.file)];
@@ -183,7 +192,10 @@ function updateCppProperties(project) {
       if (index >= 0) config.configurations[index] = { ...config.configurations[index], ...next };
       else config.configurations.push(next);
     }
-    fs.writeFileSync(file, JSON.stringify(config, null, 4));
+    if (JSON.stringify(config) !== before) {
+      const bom = original?.startsWith('\uFEFF') ? '\uFEFF' : '';
+      fs.writeFileSync(file, bom + JSON.stringify(config, null, 4));
+    }
   } catch (error) {
     vscode.window.showWarningMessage(`Could not update c_cpp_properties.json: ${error.message}`);
   }
@@ -360,8 +372,9 @@ function activate(context) {
   context.subscriptions.push(
     vscode.commands.registerCommand('c251.openProject', open),
     vscode.commands.registerCommand('c251.refresh', refreshProjects),
-    vscode.commands.registerCommand('c251.selectTarget', async () => {
-      const choices = provider.projects.flatMap(project => project.targets.map((target, index) => ({
+    vscode.commands.registerCommand('c251.selectTarget', async item => {
+      const projects = item?.kind === 'project' ? [item.data] : provider.projects;
+      const choices = projects.flatMap(project => project.targets.map((target, index) => ({
         label: target.name,
         description: project.name.replace(/\.uvprojx?$/i, ''),
         project,

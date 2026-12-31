@@ -53,7 +53,8 @@ function parseProject(file) {
       })).filter(g => g.files.length)
     };
   });
-  return { file, name: path.basename(file), targets: targets.length ? targets : [{ name: 'Target 1', groups: [] }] };
+  if (!targets.length) throw new Error('No complete Keil target found.');
+  return { file, name: path.basename(file), targets };
 }
 
 function resolveFile(projectFile, filePath, fileName) {
