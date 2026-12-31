@@ -65,7 +65,7 @@ code --install-extension .\c251-keil-assistant-0.2.1.vsix
 
 **切换 C/C++ 配置**：每个 Target 会生成一份独立的 C/C++ 配置（名称为 `C251: <Target>`，包含该 Target 的头文件路径与宏定义），可在 C/C++ 插件的状态栏中切换
 
-> 配置文件位于 Keil 工程旁的 `.vscode/c_cpp_properties.json`。插件只合并同名 Target 的生成字段。如果已有文件含注释、尾随逗号、未写完的 JSON 或缺少 `configurations` 数组，插件会保留原文件并提示，项目树仍可使用。
+> 配置文件位于 Keil 工程旁的 `.vscode/c_cpp_properties.json`。同一目录中有多个工程使用同名 Target 时，配置名会带上工程文件名，例如 `C251: Debug [board.uvproj]`。已有配置仅更新 `includePath` 和 `defines`，手动设置的 C 标准和 IntelliSense 模式会保留。含注释、尾随逗号、未写完的 JSON 或缺少 `configurations` 数组的文件会跳过并提示，项目树仍可使用。
 
 ### 其他设置
 

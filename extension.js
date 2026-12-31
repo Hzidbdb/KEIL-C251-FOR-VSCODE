@@ -170,9 +170,18 @@ function discoverProjects() {
   });
   return files;
 }
-function discoverProject() { return discoverProjects()[0]; }
-function updateCppProperties(project) {
-  const vscodeDir = path.join(path.dirname(project.file), '.vscode');
+function syncCppProperties(projects) {
+  const byDirectory = new Map();
+  for (const project of projects) {
+    const dir = path.dirname(project.file).toLowerCase();
+    if (!byDirectory.has(dir)) byDirectory.set(dir, []);
+    byDirectory.get(dir).push(project);
+  }
+  for (const group of byDirectory.values()) updateCppProperties(group);
+}
+function updateCppProperties(projects) {
+  const dir = path.dirname(projects[0].file);
+  const vscodeDir = path.join(dir, '.vscode');
   const file = path.join(vscodeDir, 'c_cpp_properties.json');
   try {
     fs.mkdirSync(vscodeDir, { recursive: true });
@@ -184,13 +193,17 @@ function updateCppProperties(project) {
     }
     const before = JSON.stringify(config);
     const builtins = ['__C251__', '__VSCODE_C251__', 'reentrant=', 'compact=', 'small=', 'large=', 'data=', 'idata=', 'pdata=', 'bdata=', 'xdata=', 'code=', 'bit=char', 'sbit=char', 'sfr=char', 'sfr16=int', 'sfr32=int', 'interrupt=', 'using=', '_at_=', '_priority_=', '_task_='];
-    for (const target of project.targets) {
-      const includePath = [...target.includePaths.map(item => path.resolve(path.dirname(project.file), item)), path.dirname(project.file)];
+    const entries = projects.flatMap(project => project.targets.map(target => ({ project, target })));
+    const counts = new Map();
+    for (const { target } of entries) counts.set(target.name, (counts.get(target.name) || 0) + 1);
+    for (const { project, target } of entries) {
+      const includePath = [...target.includePaths.map(item => path.resolve(dir, item)), dir];
       const defines = [...new Set(builtins.concat(target.defines || []))];
-      const next = { name: `C251: ${target.name}`, includePath, defines, intelliSenseMode: '${default}', cStandard: 'c11' };
-      const index = config.configurations.findIndex(item => item.name === next.name);
-      if (index >= 0) config.configurations[index] = { ...config.configurations[index], ...next };
-      else config.configurations.push(next);
+      const suffix = counts.get(target.name) > 1 ? ` [${project.name}]` : '';
+      const name = `C251: ${target.name}${suffix}`;
+      const existing = config.configurations.find(item => item.name === name);
+      if (existing) Object.assign(existing, { includePath, defines });
+      else config.configurations.push({ name, includePath, defines, intelliSenseMode: '${default}', cStandard: 'c11' });
     }
     if (JSON.stringify(config) !== before) {
       const bom = original?.startsWith('\uFEFF') ? '\uFEFF' : '';
@@ -341,16 +354,21 @@ function activate(context) {
     });
     const projects = [];
     for (const file of files) {
-      try { const project = parseProject(file); updateCppProperties(project); projects.push(project); }
+      try { projects.push(parseProject(file)); }
       catch (e) { vscode.window.showWarningMessage(`Cannot parse project '${path.basename(file)}': ${e.message}`); }
     }
+    syncCppProperties(projects);
     provider.setProjects(projects);
   }
   async function open(file) {
     if (file && typeof file !== 'string') file = file.fsPath;
     if (!file) file = await pickProject();
     if (!file) return;
-    try { const project = parseProject(file); updateCppProperties(project); provider.addProject(project); }
+    try {
+      provider.addProject(parseProject(file));
+      const dir = path.dirname(file).toLowerCase();
+      syncCppProperties(provider.projects.filter(p => path.dirname(p.file).toLowerCase() === dir));
+    }
     catch (e) { vscode.window.showErrorMessage(`Cannot parse project: ${e.message}`); }
   }
   function commandTarget(item) {

@@ -67,19 +67,36 @@ test('leave JSONC, incomplete files and unexpected schemas byte-for-byte intact'
 test('merge targets into BOM-prefixed JSON and skip unchanged refreshes', t => {
   const { dir, config } = workspace(t);
   fs.mkdirSync(path.dirname(config));
-  fs.writeFileSync(config, '\uFEFF{"configurations":[{"name":"Other"},{"name":"C251: Debug","custom":7}]}');
+  fs.writeFileSync(config, '\uFEFF{"configurations":[{"name":"Other"},{"name":"C251: Debug","cStandard":"c99","intelliSenseMode":"windows-gcc-x64"}]}');
   const { commands, warnings } = activate(dir);
   assert.equal(warnings.length, 0);
   const text = fs.readFileSync(config, 'utf8');
   assert.equal(text[0], '\uFEFF');
   const { configurations } = JSON.parse(text.slice(1));
   assert.deepEqual(configurations.map(item => item.name), ['Other', 'C251: Debug', 'C251: Release']);
-  assert.equal(configurations[1].custom, 7);
+  assert.equal(configurations[1].cStandard, 'c99');
+  assert.equal(configurations[1].intelliSenseMode, 'windows-gcc-x64');
   assert.ok(configurations[2].defines.includes('BOARD=1'));
   fs.utimesSync(config, 1, 1);
   const timestamp = fs.statSync(config).mtimeMs;
   commands['c251.refresh']();
   assert.equal(fs.statSync(config).mtimeMs, timestamp);
+});
+
+test('keep per-project defines for targets sharing a directory and name', t => {
+  const { dir, file, config } = workspace(t);
+  const second = fs.readFileSync(file, 'utf8').replaceAll('BOARD=1', 'BOARD=2');
+  fs.writeFileSync(path.join(dir, 'second.uvproj'), second);
+  const { commands } = activate(dir);
+  const read = () => JSON.parse(fs.readFileSync(config, 'utf8')).configurations;
+  const configs = read();
+  assert.equal(configs.length, 4);
+  for (const [fileName, macro] of [['board', 'BOARD=1'], ['second', 'BOARD=2']]) {
+    const entry = configs.find(item => item.name === 'C251: Debug [' + fileName + '.uvproj]');
+    assert.deepEqual(entry.defines.filter(x => x.startsWith('BOARD=')), [macro]);
+  }
+  commands['c251.refresh']();
+  assert.deepEqual(read(), configs);
 });
 
 test('keep the selected target across a reorder and scope project button to its own targets', async t => {
